@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Plant Monitor</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3"></script>
+  <style>
+    :root {
+      --bg-body: #0f172a;
+      --bg-card: #1e293b;
+      --bg-card-hover: #253449;
+      --bg-input: #0f172a;
+      --border: rgba(148, 163, 184, .12);
+      --border-focus: rgba(34, 197, 94, .5);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, .12);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, .12);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, .12);
+      --blue: #3b82f6;
+      --teal: #14b8a6;
+      --orange: #f97316;
+      --yellow: #eab308;
+      --radius: 10px;
+      --shadow: 0 1px 3px rgba(0, 0, 0, .3);
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg-body);
+      color: var(--text-primary);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-card);
+    }
+
+    .header h1 {
+      font-size: 1.25rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .header h1 svg {
+      width: 24px;
+      height: 24px;
+      color: var(--green);
+    }
+
+    .refresh-badge {
+      font-size: .75rem;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .refresh-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1
+      }
+
+      50% {
+        opacity: .3
+      }
+    }
+
+    /* Tab bar */
+    .tab-bar {
+      display: flex;
+      gap: 4px;
+      padding: 12px 24px 0;
+      overflow-x: auto;
+      border-bottom: 1px solid var(--border);
+      scrollbar-width: thin;
+      scrollbar-color: var(--text-muted) transparent;
+    }
+
+    .tab {
+      flex-shrink: 0;
+      padding: 10px 18px;
+      border-radius: var(--radius) var(--radius) 0 0;
+      cursor: pointer;
+      font-size: .85rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: transparent;
+      border: 1px solid transparent;
+      border-bottom: none;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: background .15s, color .15s;
+      user-select: none;
+    }
+
+    .tab:hover {
+      background: var(--bg-card);
+      color: var(--text-primary);
+    }
+
+    .tab.active {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border-color: var(--border);
+    }
+
+    .tab .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .status-dot[data-status="ok"] {
+      background: var(--green);
+    }
+
+    .status-dot[data-status="warning"] {
+      background: var(--amber);
+    }
+
+    .status-dot[data-status="urgent"] {
+      background: var(--red);
+    }
+
+    .status-dot[data-status="unknown"] {
+      background: var(--text-muted);
+    }
+
+    /* Main content */
+    .main {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    /* Top row: status + profile */
+    .top-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    @media (max-width: 768px) {
+      .top-row {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    /* Status card */
+    .status-card .status-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .status-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      font-weight: 700;
+    }
+
+    .status-icon[data-status="ok"] {
+      background: var(--green-bg);
+      color: var(--green);
+    }
+
+    .status-icon[data-status="warning"] {
+      background: var(--amber-bg);
+      color: var(--amber);
+    }
+
+    .status-icon[data-status="urgent"] {
+      background: var(--red-bg);
+      color: var(--red);
+    }
+
+    .status-icon[data-status="unknown"] {
+      background: rgba(100, 116, 139, .15);
+      color: var(--text-muted);
+    }
+
+    .status-label {
+      font-size: 1.1rem;
+      font-weight: 600;
+      text-transform: capitalize;
+    }
+
+    .status-time {
+      font-size: .75rem;
+      color: var(--text-muted);
+    }
+
+    .status-ip {
+      font-size: .72rem;
+      color: var(--text-muted);
+      font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
+    }
+
+    .flag-list {
+      list-style: none;
+      margin-top: 8px;
+    }
+
+    .flag-list li {
+      font-size: .8rem;
+      color: var(--text-secondary);
+      padding: 4px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .flag-list li::before {
+      content: "\25B8 ";
+      color: var(--amber);
+    }
+
+    /* Profile card */
+    .profile-card label {
+      font-size: .8rem;
+      color: var(--text-secondary);
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    .profile-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .profile-row select {
+      flex: 1;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: var(--bg-input);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      font-size: .85rem;
+      cursor: pointer;
+    }
+
+    .profile-row select:focus {
+      outline: none;
+      border-color: var(--border-focus);
+    }
+
+    .btn {
+      padding: 8px 16px;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      font-size: .8rem;
+      font-weight: 600;
+      transition: background .15s;
+    }
+
+    .btn-primary {
+      background: var(--green);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: #16a34a;
+    }
+
+    .btn-primary:disabled {
+      opacity: .5;
+      cursor: default;
+    }
+
+    .watering-note {
+      font-size: .8rem;
+      color: var(--text-secondary);
+      background: var(--bg-input);
+      padding: 10px 14px;
+      border-radius: 6px;
+      border-left: 3px solid var(--teal);
+    }
+
+    .save-toast {
+      font-size: .75rem;
+      color: var(--green);
+      margin-left: 8px;
+      opacity: 0;
+      transition: opacity .3s;
+    }
+
+    .save-toast.show {
+      opacity: 1;
+    }
+
+    .btn-danger {
+      background: transparent;
+      color: var(--red);
+      border: 1px solid var(--red);
+      margin-top: 12px;
+    }
+
+    .btn-danger:hover {
+      background: var(--red-bg);
+    }
+
+    .confirm-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, .6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+
+    .confirm-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      max-width: 380px;
+      text-align: center;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, .4);
+    }
+
+    .confirm-box p {
+      font-size: .9rem;
+      color: var(--text-secondary);
+      margin-bottom: 16px;
+    }
+
+    .confirm-box .confirm-name {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .confirm-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+    }
+
+    .confirm-actions .btn {
+      min-width: 100px;
+    }
+
+    .btn-cancel {
+      background: var(--bg-input);
+      color: var(--text-secondary);
+      border: 1px solid var(--border);
+    }
+
+    .btn-cancel:hover {
+      border-color: var(--text-muted);
+    }
+
+    .btn-confirm-delete {
+      background: var(--red);
+      color: #fff;
+    }
+
+    .btn-confirm-delete:hover {
+      background: #dc2626;
+    }
+
+    /* Metric cards */
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    .metric-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .metric-card .metric-label {
+      font-size: .75rem;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .metric-card .metric-value {
+      font-size: 1.6rem;
+      font-weight: 700;
+    }
+
+    .metric-card .metric-unit {
+      font-size: .85rem;
+      font-weight: 400;
+      color: var(--text-secondary);
+    }
+
+    .range-bar {
+      position: relative;
+      height: 6px;
+      background: rgba(148, 163, 184, .15);
+      border-radius: 3px;
+      margin: 10px 0 6px;
+      overflow: visible;
+    }
+
+    .range-bar .acceptable {
+      position: absolute;
+      height: 100%;
+      border-radius: 3px;
+      background: rgba(34, 197, 94, .25);
+    }
+
+    .range-bar .marker {
+      position: absolute;
+      top: -4px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid var(--bg-card);
+      transform: translateX(-50%);
+      z-index: 1;
+    }
+
+    .marker[data-in-range="true"] {
+      background: var(--green);
+    }
+
+    .marker[data-in-range="false"] {
+      background: var(--red);
+    }
+
+    .range-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: .65rem;
+      color: var(--text-muted);
+    }
+
+    /* Time range buttons */
+    .time-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+
+    .time-controls span {
+      font-size: .8rem;
+      color: var(--text-secondary);
+      margin-right: 4px;
+    }
+
+    .time-btn {
+      padding: 5px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: .78rem;
+      cursor: pointer;
+      transition: all .15s;
+    }
+
+    .time-btn:hover {
+      border-color: var(--text-muted);
+      color: var(--text-primary);
+    }
+
+    .time-btn.active {
+      background: var(--green-bg);
+      border-color: var(--green);
+      color: var(--green);
+      font-weight: 600;
+    }
+
+    /* Charts */
+    .chart-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    @media (max-width: 900px) {
+      .chart-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .chart-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+    }
+
+    .chart-box h3 {
+      font-size: .8rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+
+    .chart-box canvas {
+      width: 100% !important;
+    }
+
+    /* Alerts section */
+    .alerts-section h3 {
+      font-size: .9rem;
+      font-weight: 600;
+      margin-bottom: 12px;
+      color: var(--text-secondary);
+    }
+
+    .alert-list {
+      list-style: none;
+    }
+
+    .alert-item {
+      padding: 10px 14px;
+      border-radius: 6px;
+      margin-bottom: 6px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: .8rem;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .alert-item .alert-sev {
+      flex-shrink: 0;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: .7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+
+    .alert-sev[data-severity="warning"] {
+      background: var(--amber-bg);
+      color: var(--amber);
+    }
+
+    .alert-sev[data-severity="urgent"] {
+      background: var(--red-bg);
+      color: var(--red);
+    }
+
+    .alert-item .alert-time {
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .alert-item .alert-msg {
+      flex: 1;
+      color: var(--text-secondary);
+    }
+
+    .no-alerts {
+      font-size: .8rem;
+      color: var(--text-muted);
+    }
+
+    /* Empty state */
+    .empty-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 60vh;
+      text-align: center;
+      padding: 40px;
+    }
+
+    .empty-state svg {
+      width: 64px;
+      height: 64px;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .empty-state h2 {
+      font-size: 1.1rem;
+      margin-bottom: 8px;
+    }
+
+    .empty-state p {
+      font-size: .85rem;
+      color: var(--text-secondary);
+      max-width: 400px;
+    }
+
+    /* Loading spinner */
+    .loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 200px;
+    }
+
+    .spinner {
+      width: 32px;
+      height: 32px;
+      border: 3px solid var(--border);
+      border-top-color: var(--green);
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <header class="header">
+    <h1>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+        stroke-linejoin="round">
+        <path d="M7 20h10" />
+        <path
+          d="M10 20c5.5-2.5 8-6.5 8-12a1 1 0 0 0-1-1c-3 0-5.5 1-8 4-2.5-3-5-4-8-4a1 1 0 0 0-1 1c0 5.5 2.5 9.5 8 12" />
+      </svg>
+      Plant Monitor
+    </h1>
+    <div class="refresh-badge">
+      <div class="refresh-dot" id="live-dot"></div> <span id="live-label">Connecting...</span>
+    </div>
+  </header>
+
+  <!-- Tab bar -->
+  <nav class="tab-bar" id="tab-bar"></nav>
+
+  <!-- Empty state -->
+  <div class="empty-state" id="empty-state" style="display:none">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+      stroke-linejoin="round">
+      <path d="M7 20h10" />
+      <path d="M10 20c5.5-2.5 8-6.5 8-12a1 1 0 0 0-1-1c-3 0-5.5 1-8 4-2.5-3-5-4-8-4a1 1 0 0 0-1 1c0 5.5 2.5 9.5 8 12" />
+    </svg>
+    <h2>No plants detected yet</h2>
+    <p>Make sure your MQTT subscriber is running and sensors are publishing data to the broker.</p>
+  </div>
+
+  <!-- Main content -->
+  <main class="main" id="app" style="display:none">
+
+    <!-- Status + Profile -->
+    <div class="top-row">
+      <div class="card status-card" id="status-card">
+        <div class="status-header">
+          <div class="status-icon" id="status-icon" data-status="unknown">?</div>
+          <div>
+            <div class="status-label" id="status-label">Loading...</div>
+            <div class="status-time" id="status-time"></div>
+            <div class="status-ip" id="status-ip"></div>
+          </div>
+        </div>
+        <ul class="flag-list" id="flag-list"></ul>
+        <button class="btn btn-danger" id="clear-data-btn">Clear sensor data</button>
+      </div>
+      <div class="card profile-card">
+        <label for="profile-select">Plant type</label>
+        <div class="profile-row">
+          <select id="profile-select"></select>
+          <button class="btn btn-primary" id="save-profile-btn">Save</button>
+          <span class="save-toast" id="save-toast">Saved</span>
+        </div>
+        <div class="watering-note" id="watering-note"></div>
+      </div>
+    </div>
+
+    <!-- Metric cards -->
+    <div class="metric-grid" id="metric-grid"></div>
+
+    <!-- Time range -->
+    <div class="time-controls">
+      <span>Range:</span>
+      <button class="time-btn" data-hours="6">6 h</button>
+      <button class="time-btn active" data-hours="24">24 h</button>
+      <button class="time-btn" data-hours="168">7 d</button>
+      <button class="time-btn" data-hours="720">30 d</button>
+    </div>
+
+    <!-- Charts -->
+    <div class="chart-grid" id="chart-grid">
+      <div class="chart-box">
+        <h3>Soil Moisture</h3><canvas id="chart-moisture"></canvas>
+      </div>
+      <div class="chart-box">
+        <h3>Temperature</h3><canvas id="chart-temperature"></canvas>
+      </div>
+      <div class="chart-box">
+        <h3>Humidity</h3><canvas id="chart-humidity"></canvas>
+      </div>
+      <div class="chart-box">
+        <h3>Light</h3><canvas id="chart-light"></canvas>
+      </div>
+    </div>
+
+    <!-- Alerts -->
+    <div class="alerts-section">
+      <h3>Recent Alerts</h3>
+      <ul class="alert-list" id="alert-list"></ul>
+    </div>
+  </main>
+
+  <!-- Loading -->
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+  </div>
+
+  <script>
+    const METRICS = [
+      { key: 'moisture', label: 'Soil Moisture', unit: '%', color: '#3b82f6', displayMin: 0, displayMax: 100 },
+      { key: 'temperature', label: 'Temperature', unit: '°C', color: '#f97316', displayMin: 0, displayMax: 50 },
+      { key: 'humidity', label: 'Humidity', unit: '%', color: '#14b8a6', displayMin: 0, displayMax: 100 },
+      { key: 'light', label: 'Light', unit: ' lx', color: '#eab308', displayMin: 0, displayMax: null },
+      { key: 'battery', label: 'Battery', unit: ' V', color: '#22c55e', displayMin: 0, displayMax: 4.2 },
+    ];
+
+    const CHART_METRICS = ['moisture', 'temperature', 'humidity', 'light'];
+
+    const App = {
+      plants: [],
+      profiles: {},
+      selected: null,      // { location, plant_name }
+      readings: [],
+      alerts: [],
+      timeRange: 24,
+      charts: {},
+
+      /* ------------------------------------------------------------------ */
+      /* Lifecycle                                                           */
+      /* ------------------------------------------------------------------ */
+
+      async init() {
+        await this.loadProfiles();
+        await this.loadPlants();
+        this.bindEvents();
+        this.connectSSE();
+      },
+
+      connectSSE() {
+        this.eventSource = new EventSource('/api/events');
+        this.eventSource.onopen = () => {
+          document.getElementById('live-dot').style.background = 'var(--green)';
+          document.getElementById('live-label').textContent = 'Live';
+        };
+        this.eventSource.onmessage = () => this.refresh();
+        this.eventSource.onerror = () => {
+          document.getElementById('live-dot').style.background = 'var(--amber)';
+          document.getElementById('live-label').textContent = 'Reconnecting...';
+        };
+      },
+
+      async refresh() {
+        await this.loadPlants();
+        if (this.selected) {
+          await Promise.all([this.loadReadings(), this.loadAlerts()]);
+          this.renderDetail();
+        }
+      },
+
+      /* ------------------------------------------------------------------ */
+      /* Data loading                                                        */
+      /* ------------------------------------------------------------------ */
+
+      async loadProfiles() {
+        this.profiles = await this.api('/api/profiles');
+      },
+
+      async loadPlants() {
+        this.plants = await this.api('/api/plants');
+        document.getElementById('loading').style.display = 'none';
+
+        if (this.plants.length === 0) {
+          document.getElementById('empty-state').style.display = 'flex';
+          document.getElementById('app').style.display = 'none';
+          return;
+        }
+        document.getElementById('empty-state').style.display = 'none';
+        document.getElementById('app').style.display = 'block';
+        this.renderTabs();
+
+        if (!this.selected || !this.plants.some(p => p.location === this.selected.location && p.plant_name === this.selected.plant_name)) {
+          await this.selectPlant(this.plants[0].location, this.plants[0].plant_name);
+        }
+      },
+
+      async selectPlant(location, plant_name) {
+        this.selected = { location, plant_name };
+        this.highlightTab();
+        await Promise.all([this.loadReadings(), this.loadAlerts()]);
+        this.renderDetail();
+      },
+
+      async loadReadings() {
+        const { location, plant_name } = this.selected;
+        this.readings = await this.api(`/api/plants/${location}/${plant_name}/readings?hours=${this.timeRange}`);
+      },
+
+      async loadAlerts() {
+        const { location, plant_name } = this.selected;
+        this.alerts = await this.api(`/api/plants/${location}/${plant_name}/alerts?hours=72`);
+      },
+
+      async clearData() {
+        const { location, plant_name } = this.selected;
+        const overlay = document.createElement('div');
+        overlay.className = 'confirm-overlay';
+        overlay.innerHTML = `
+      <div class="confirm-box">
+        <p>Delete all readings, alerts, and settings for<br><span class="confirm-name">${this.escHtml(location)} / ${this.escHtml(plant_name)}</span>?</p>
+        <div class="confirm-actions">
+          <button class="btn btn-cancel" id="confirm-cancel">Cancel</button>
+          <button class="btn btn-confirm-delete" id="confirm-delete">Delete</button>
+        </div>
+      </div>`;
+        document.body.appendChild(overlay);
+
+        return new Promise(resolve => {
+          overlay.querySelector('#confirm-cancel').addEventListener('click', () => {
+            overlay.remove(); resolve();
+          });
+          overlay.querySelector('#confirm-delete').addEventListener('click', async () => {
+            await this.api(`/api/plants/${location}/${plant_name}/data`, { method: 'DELETE' });
+            overlay.remove();
+            this.selected = null;
+            await this.loadPlants();
+            resolve();
+          });
+          overlay.addEventListener('click', e => {
+            if (e.target === overlay) { overlay.remove(); resolve(); }
+          });
+        });
+      },
+
+      async saveProfile(profileKey) {
+        const { location, plant_name } = this.selected;
+        await this.api(`/api/plants/${location}/${plant_name}/profile`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ profile_key: profileKey }),
+        });
+        await this.loadPlants();
+        await Promise.all([this.loadReadings(), this.loadAlerts()]);
+        this.renderDetail();
+        const toast = document.getElementById('save-toast');
+        toast.classList.add('show');
+        setTimeout(() => toast.classList.remove('show'), 2000);
+      },
+
+      /* ------------------------------------------------------------------ */
+      /* Rendering                                                           */
+      /* ------------------------------------------------------------------ */
+
+      renderTabs() {
+        const bar = document.getElementById('tab-bar');
+        bar.innerHTML = this.plants.map(p => `
+      <div class="tab ${this.selected && p.location === this.selected.location && p.plant_name === this.selected.plant_name ? 'active' : ''}"
+           data-loc="${p.location}" data-name="${p.plant_name}">
+        <span class="status-dot" data-status="${p.status}"></span>
+        ${this.escHtml(p.profile_display_name)} (${this.escHtml(p.location)} / ${this.escHtml(p.plant_name)})
+      </div>
+    `).join('');
+      },
+
+      highlightTab() {
+        document.querySelectorAll('.tab').forEach(t => {
+          t.classList.toggle('active', t.dataset.loc === this.selected.location && t.dataset.name === this.selected.plant_name);
+        });
+      },
+
+      renderDetail() {
+        const plant = this.plants.find(p => p.location === this.selected.location && p.plant_name === this.selected.plant_name);
+        if (!plant) return;
+
+        this.renderStatus(plant);
+        this.renderProfileSelect(plant);
+        this.renderMetrics(plant);
+        this.renderCharts(plant);
+        this.renderAlerts();
+      },
+
+      renderStatus(plant) {
+        const iconEl = document.getElementById('status-icon');
+        const labelEl = document.getElementById('status-label');
+        const timeEl = document.getElementById('status-time');
+        const flagEl = document.getElementById('flag-list');
+
+        const icons = { ok: '\u2713', warning: '\u26A0', urgent: '\u2717', unknown: '?' };
+        iconEl.dataset.status = plant.status;
+        iconEl.textContent = icons[plant.status] || '?';
+        labelEl.textContent = plant.status === 'ok' ? 'Healthy' : plant.status;
+
+        if (plant.latest && plant.latest.timestamp) {
+          const d = new Date(plant.latest.timestamp);
+          timeEl.textContent = 'Last reading: ' + this.relativeTime(d);
+        } else {
+          timeEl.textContent = 'No readings yet';
+        }
+
+        const ipEl = document.getElementById('status-ip');
+        ipEl.textContent = plant.ip_address ? 'IP: ' + plant.ip_address : '';
+
+        flagEl.innerHTML = (plant.flags || []).map(f =>
+          `<li>${this.escHtml(plant.details?.[f] || f)}</li>`
+        ).join('');
+      },
+
+      renderProfileSelect(plant) {
+        const select = document.getElementById('profile-select');
+        const noteEl = document.getElementById('watering-note');
+        const currentKey = plant.profile_key;
+
+        select.innerHTML = Object.entries(this.profiles)
+          .sort(([a], [b]) => a === 'default' ? 1 : b === 'default' ? -1 : a.localeCompare(b))
+          .map(([k, v]) => `<option value="${k}" ${k === currentKey ? 'selected' : ''}>${this.escHtml(v.display_name)} (${k})</option>`)
+          .join('');
+
+        const profile = this.profiles[currentKey];
+        noteEl.textContent = profile ? profile.watering_notes : '';
+      },
+
+      renderMetrics(plant) {
+        const grid = document.getElementById('metric-grid');
+        const latest = plant.latest || {};
+        const profile = this.profiles[plant.profile_key] || this.profiles['default'];
+
+        grid.innerHTML = METRICS.map(m => {
+          const val = latest[m.key];
+          let pMin = profile[m.key + '_min'];
+          let pMax = profile[m.key + '_max'];
+          let dispMin = m.displayMin;
+          let dispMax = m.displayMax;
+
+          if (m.key === 'battery') {
+            pMin = 1;
+            pMax = 4.2;
+            dispMin = 0;
+            dispMax = 4.2;
+          } else if (m.key === 'light') {
+            dispMax = Math.max(pMax * 1.5, (val || 0) * 1.2, 10000);
+          }
+          if (dispMin == null) dispMin = 0;
+          if (dispMax == null) dispMax = 100;
+
+          const range = dispMax - dispMin;
+          const accLeft = ((pMin - dispMin) / range * 100);
+          const accWidth = ((pMax - pMin) / range * 100);
+          const markerPos = val != null ? ((val - dispMin) / range * 100) : 50;
+          const inRange = val != null && val >= pMin && val <= pMax;
+
+          return `
+        <div class="metric-card">
+          <div class="metric-label">${m.label}</div>
+          <div class="metric-value">${val != null ? this.fmt(val, m.key) : '--'}<span class="metric-unit">${m.unit}</span></div>
+          <div class="range-bar">
+            <div class="acceptable" style="left:${accLeft}%;width:${accWidth}%"></div>
+            ${val != null ? `<div class="marker" style="left:${Math.max(0, Math.min(100, markerPos))}%" data-in-range="${inRange}"></div>` : ''}
+          </div>
+          <div class="range-labels"><span>${this.fmt(dispMin, m.key)}</span><span>${this.fmt(dispMax, m.key)}</span></div>
+        </div>`;
+        }).join('');
+      },
+
+      _chartConfig(m, timestamps, values, pMin, pMax) {
+        return {
+          type: 'line',
+          data: {
+            labels: timestamps,
+            datasets: [{
+              label: m.label,
+              data: values,
+              borderColor: m.color,
+              backgroundColor: m.color + '18',
+              borderWidth: 2,
+              pointRadius: values.length > 100 ? 0 : 2,
+              pointHoverRadius: 4,
+              tension: 0.3,
+              fill: false,
+            }],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            aspectRatio: 2,
+            interaction: { mode: 'index', intersect: false },
+            scales: {
+              x: {
+                type: 'time',
+                time: { tooltipFormat: 'PPpp' },
+                grid: { color: 'rgba(148,163,184,.08)' },
+                ticks: { color: '#64748b', font: { size: 10 }, maxTicksLimit: 8 },
+              },
+              y: {
+                grid: { color: 'rgba(148,163,184,.08)' },
+                ticks: { color: '#64748b', font: { size: 10 } },
+              },
+            },
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: '#1e293b',
+                titleColor: '#f1f5f9',
+                bodyColor: '#94a3b8',
+                borderColor: 'rgba(148,163,184,.2)',
+                borderWidth: 1,
+                padding: 10,
+                callbacks: {
+                  label: ctx => `${m.label}: ${ctx.parsed.y != null ? ctx.parsed.y.toFixed(1) : '--'}${m.unit}`,
+                },
+              },
+              annotation: {
+                annotations: {
+                  band: { type: 'box', yMin: pMin, yMax: pMax, backgroundColor: 'rgba(34,197,94,.07)', borderWidth: 0 },
+                  minLine: {
+                    type: 'line', yMin: pMin, yMax: pMin,
+                    borderColor: 'rgba(34,197,94,.35)', borderWidth: 1, borderDash: [4, 4],
+                    label: { display: true, content: `Min ${pMin}`, position: 'start', backgroundColor: 'transparent', color: 'rgba(34,197,94,.6)', font: { size: 9 } },
+                  },
+                  maxLine: {
+                    type: 'line', yMin: pMax, yMax: pMax,
+                    borderColor: 'rgba(34,197,94,.35)', borderWidth: 1, borderDash: [4, 4],
+                    label: { display: true, content: `Max ${pMax}`, position: 'start', backgroundColor: 'transparent', color: 'rgba(34,197,94,.6)', font: { size: 9 } },
+                  },
+                },
+              },
+            },
+          },
+        };
+      },
+
+      renderCharts(plant) {
+        const profile = this.profiles[plant.profile_key] || this.profiles['default'];
+        const timestamps = this.readings.map(r => new Date(r.timestamp));
+
+        CHART_METRICS.forEach(metricKey => {
+          const m = METRICS.find(x => x.key === metricKey);
+          const canvasId = 'chart-' + metricKey;
+          const values = this.readings.map(r => r[metricKey]);
+          const pMin = profile[metricKey + '_min'];
+          const pMax = profile[metricKey + '_max'];
+          const existing = this.charts[canvasId];
+
+          if (existing) {
+            existing.data.labels = timestamps;
+            existing.data.datasets[0].data = values;
+            existing.data.datasets[0].pointRadius = values.length > 100 ? 0 : 2;
+            const ann = existing.options.plugins.annotation.annotations;
+            ann.band.yMin = pMin; ann.band.yMax = pMax;
+            ann.minLine.yMin = pMin; ann.minLine.yMax = pMin; ann.minLine.label.content = `Min ${pMin}`;
+            ann.maxLine.yMin = pMax; ann.maxLine.yMax = pMax; ann.maxLine.label.content = `Max ${pMax}`;
+            existing.update('none');
+          } else {
+            const ctx = document.getElementById(canvasId).getContext('2d');
+            this.charts[canvasId] = new Chart(ctx, this._chartConfig(m, timestamps, values, pMin, pMax));
+          }
+        });
+      },
+
+      renderAlerts() {
+        const list = document.getElementById('alert-list');
+        if (!this.alerts.length) {
+          list.innerHTML = '<li class="no-alerts">No recent alerts for this plant.</li>';
+          return;
+        }
+        list.innerHTML = this.alerts.map(a => `
+      <li class="alert-item">
+        <span class="alert-sev" data-severity="${a.severity}">${a.severity}</span>
+        <span class="alert-time">${this.relativeTime(new Date(a.timestamp))}</span>
+        <span class="alert-msg">${this.escHtml(a.message)}</span>
+      </li>
+    `).join('');
+      },
+
+      /* ------------------------------------------------------------------ */
+      /* Events                                                              */
+      /* ------------------------------------------------------------------ */
+
+      bindEvents() {
+        document.getElementById('tab-bar').addEventListener('click', e => {
+          const tab = e.target.closest('.tab');
+          if (tab) this.selectPlant(tab.dataset.loc, tab.dataset.name);
+        });
+
+        document.getElementById('clear-data-btn').addEventListener('click', () => this.clearData());
+
+        document.getElementById('save-profile-btn').addEventListener('click', () => {
+          const key = document.getElementById('profile-select').value;
+          this.saveProfile(key);
+        });
+
+        document.getElementById('profile-select').addEventListener('change', e => {
+          const profile = this.profiles[e.target.value];
+          document.getElementById('watering-note').textContent = profile ? profile.watering_notes : '';
+        });
+
+        document.querySelectorAll('.time-btn').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            this.timeRange = parseInt(btn.dataset.hours, 10);
+            await this.loadReadings();
+            const plant = this.plants.find(p => p.location === this.selected.location && p.plant_name === this.selected.plant_name);
+            if (plant) this.renderCharts(plant);
+          });
+        });
+      },
+
+      /* ------------------------------------------------------------------ */
+      /* Helpers                                                             */
+      /* ------------------------------------------------------------------ */
+
+      async api(url, opts) {
+        try {
+          const res = await fetch(url, opts);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        } catch (err) {
+          console.error('API error:', url, err);
+          return opts?.method === 'POST' ? {} : [];
+        }
+      },
+
+      fmt(val, key) {
+        if (val == null) return '--';
+        if (key === 'light') return val >= 1000 ? (val / 1000).toFixed(1) + 'k' : Math.round(val).toString();
+        if (key === 'battery') return val.toFixed(2);
+        return Number.isInteger(val) ? val.toString() : val.toFixed(1);
+      },
+
+      relativeTime(date) {
+        const sec = Math.floor((Date.now() - date.getTime()) / 1000);
+        if (sec < 60) return 'just now';
+        if (sec < 3600) return Math.floor(sec / 60) + ' min ago';
+        if (sec < 86400) return Math.floor(sec / 3600) + ' h ago';
+        return Math.floor(sec / 86400) + ' d ago';
+      },
+
+      escHtml(s) {
+        if (!s) return '';
+        return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      },
+    };
+
+    document.addEventListener('DOMContentLoaded', () => App.init());
+  </script>
+</body>
+
+</html>

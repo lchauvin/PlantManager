@@ -1,0 +1,177 @@
+substitutions:
+  light_calibration_factor: "26.0"
+  publish_interval: 10s
+  sensor_warmup_delay: 20s
+  sensor_stabilize_delay: 15s
+  interval_startup_delay: 50s
+  deep_sleep_run_duration: 60s
+  deep_sleep_duration: 6h
+
+esphome:
+  name: higrow-sensor-3
+  on_boot:
+    # Ensure T-HiGrow sensor rail is powered before reads/publishes.
+    priority: 800
+    then:
+      - switch.turn_on: sensor_power_switch
+      - delay: ${sensor_warmup_delay}
+      - wait_until:
+          condition:
+            mqtt.connected:
+          timeout: 15s
+      - delay: ${sensor_stabilize_delay}
+      - if:
+          condition:
+            mqtt.connected:
+          then:
+            - mqtt.publish_json:
+                topic: plants/office/3/sensors
+                payload: |-
+                  root["moisture"] = isnan(id(moisture_pct).state) ? 0.0 : id(moisture_pct).state;
+                  root["temperature"] = id(temp_c).state;
+                  root["humidity"] = id(humidity_pct).state;
+                  root["light"] = id(light_lux).state;
+                  root["battery"] = id(battery_v).state;
+                  root["ip"] = id(device_ip).state.c_str();
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+logger:
+  baud_rate: 0
+  level: WARN
+
+wifi:
+  ssid: "BELL806"
+  password: "F5CC31E5FE4C"
+  fast_connect: true
+  reboot_timeout: 20s
+
+ota:
+  - platform: esphome
+    password: "m@tilo666"
+
+mqtt:
+  broker: "192.168.2.21"   # <-- your broker IP
+  port: 1883
+  topic_prefix: esphome/higrow-sensor-3
+  discovery: false
+
+# Wake button is active-low on many T-HiGrow boards. Default (non-inverted) ext0 wakes on HIGH;
+# if the idle line sits HIGH, the chip can wake instantly and never "stay" asleep. inverted: true
+# configures wake-on-LOW (button press). GPIO34–39 have no internal pull-up — rely on the PCB.
+deep_sleep:
+  id: deep_sleep_ctrl
+  run_duration: ${deep_sleep_run_duration}
+  sleep_duration: ${deep_sleep_duration}
+  wakeup_pin:
+    number: GPIO35
+    inverted: true
+  wakeup_pin_mode: IGNORE
+
+# Keep sensor rail powered on T-HiGrow (important on many revisions)
+output:
+  - platform: gpio
+    pin: GPIO4
+    id: sensor_power
+
+switch:
+  - platform: output
+    name: "Sensor Power"
+    output: sensor_power
+    id: sensor_power_switch
+    restore_mode: ALWAYS_ON
+
+i2c:
+  sda: GPIO25
+  scl: GPIO26
+  scan: true
+
+sensor:
+  # Soil moisture ADC raw value (calibrate!)
+  - platform: adc
+    pin: GPIO32
+    id: soil_raw
+    name: "Soil Raw"
+    update_interval: ${publish_interval}
+    attenuation: 12db
+
+  # Convert raw ADC to moisture %
+  # Replace dry_value / wet_value after calibration
+  - platform: template
+    id: moisture_pct
+    name: "Moisture"
+    unit_of_measurement: "%"
+    accuracy_decimals: 1
+    update_interval: ${publish_interval}
+    lambda: |-
+      const float dry_value = 2.85;
+      const float wet_value = 1.50;
+      float raw = id(soil_raw).state;
+      if (isnan(raw)) return 0.0;
+      float denom = dry_value - wet_value;
+      if (fabsf(denom) < 0.001f) return 0.0;
+      float pct = (dry_value - raw) * 100.0f / denom;
+      if (pct < 0.0f) pct = 0.0f;
+      if (pct > 100.0f) pct = 100.0f;
+      return pct;
+
+  - platform: bh1750
+    id: light_lux
+    name: "Light"
+    address: 0x23
+    update_interval: ${publish_interval}
+    filters:
+      - multiply: ${light_calibration_factor}
+
+  - platform: dht
+    pin:
+      number: GPIO16
+      mode:
+        input: true
+        pullup: true
+    model: DHT11
+    temperature:
+      name: "Temperature"
+      id: temp_c
+      filters:
+        - offset: -9.0
+    humidity:
+      name: "Humidity"
+      id: humidity_pct
+    update_interval: ${publish_interval}
+
+  # Battery voltage (pin may vary by revision)
+  - platform: adc
+    pin: GPIO33
+    name: "Battery"
+    id: battery_v
+    attenuation: 12db
+    update_interval: ${publish_interval}
+    filters:
+      - multiply: 2.0   # adjust if your divider ratio differs
+
+interval:
+  - interval: ${publish_interval}
+    startup_delay: ${interval_startup_delay}
+    then:
+      - if:
+          condition:
+            mqtt.connected:
+          then:
+            - mqtt.publish_json:
+                topic: plants/office/3/sensors
+                payload: |-
+                  root["moisture"] = isnan(id(moisture_pct).state) ? 0.0 : id(moisture_pct).state;
+                  root["temperature"] = id(temp_c).state;
+                  root["humidity"] = id(humidity_pct).state;
+                  root["light"] = id(light_lux).state;
+                  root["battery"] = id(battery_v).state;
+                  root["ip"] = id(device_ip).state.c_str();
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      id: device_ip
